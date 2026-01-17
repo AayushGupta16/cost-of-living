@@ -93,8 +93,8 @@ export function projectWealthSync(params: ProjectionParams): CalculationResult[]
 }
 
 /**
- * Async projection that fetches accurate tax data from API
- * Used for final accurate calculations
+ * Async projection that batches tax calculations.
+ * (Currently uses local bracket-based estimates; no external API.)
  */
 export async function projectWealthAsync(params: ProjectionParams): Promise<CalculationResult[]> {
   const {

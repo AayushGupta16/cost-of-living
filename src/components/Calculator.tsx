@@ -558,7 +558,7 @@ export default function Calculator() {
       <p className="text-center text-terminal-text-muted text-sm italic">
         Pure financial calculation. Assumes 7% annual return (S&P 500 average), 3% inflation, 
         and all disposable income invested. Salary data from levels.fyi (Jan 2026). 
-        Tax calculations via API Ninjas.
+        Tax calculations estimated locally using 2026 brackets.
       </p>
     </div>
   );

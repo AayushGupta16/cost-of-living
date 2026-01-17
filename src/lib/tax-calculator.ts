@@ -10,6 +10,19 @@ interface TaxBracket {
   threshold: number;
 }
 
+function normalizeGrossIncome(grossIncome: number): number {
+  if (!Number.isFinite(grossIncome)) return 0;
+  return Math.max(0, grossIncome);
+}
+
+function normalizeState(state: string): 'CA' | 'VA' {
+  const s = (state ?? '').trim().toUpperCase();
+  if (s === 'CA' || s === 'CALIFORNIA') return 'CA';
+  if (s === 'VA' || s === 'VIRGINIA') return 'VA';
+  // Default to VA to preserve current behavior, but make the intent explicit.
+  return 'VA';
+}
+
 // 2026 Federal Tax Brackets (Single Filer)
 // Source: IRS inflation adjustments
 const FEDERAL_BRACKETS_2026: TaxBracket[] = [
@@ -92,38 +105,41 @@ export interface TaxBreakdown {
  * Calculate complete tax breakdown for a given income and state
  */
 export function calculateTaxBreakdown(grossIncome: number, state: 'CA' | 'VA'): TaxBreakdown {
+  const normalizedGrossIncome = normalizeGrossIncome(grossIncome);
+
   // Federal income tax
-  const federalTax = calculateBracketTax(grossIncome, FEDERAL_BRACKETS_2026, FEDERAL_STANDARD_DEDUCTION_2026);
+  const federalTax = calculateBracketTax(normalizedGrossIncome, FEDERAL_BRACKETS_2026, FEDERAL_STANDARD_DEDUCTION_2026);
 
   // FICA - Social Security
-  const socialSecurity = Math.min(grossIncome, SOCIAL_SECURITY_WAGE_BASE_2026) * SOCIAL_SECURITY_RATE;
+  const socialSecurity = Math.min(normalizedGrossIncome, SOCIAL_SECURITY_WAGE_BASE_2026) * SOCIAL_SECURITY_RATE;
 
   // FICA - Medicare (including additional Medicare tax for high earners)
-  let medicare = grossIncome * MEDICARE_RATE;
-  if (grossIncome > ADDITIONAL_MEDICARE_THRESHOLD) {
-    medicare += (grossIncome - ADDITIONAL_MEDICARE_THRESHOLD) * ADDITIONAL_MEDICARE_RATE;
+  let medicare = normalizedGrossIncome * MEDICARE_RATE;
+  if (normalizedGrossIncome > ADDITIONAL_MEDICARE_THRESHOLD) {
+    medicare += (normalizedGrossIncome - ADDITIONAL_MEDICARE_THRESHOLD) * ADDITIONAL_MEDICARE_RATE;
   }
 
   // State income tax
   let stateTax = 0;
   if (state === 'CA') {
-    stateTax = calculateBracketTax(grossIncome, CA_BRACKETS_2026, CA_STANDARD_DEDUCTION_2026);
+    stateTax = calculateBracketTax(normalizedGrossIncome, CA_BRACKETS_2026, CA_STANDARD_DEDUCTION_2026);
     // California SDI (State Disability Insurance)
-    stateTax += Math.min(grossIncome, CA_SDI_WAGE_BASE) * CA_SDI_RATE;
-    // Mental Health Services Tax (1% on income over $1M)
-    if (grossIncome > 1000000) {
-      stateTax += (grossIncome - 1000000) * 0.01;
+    stateTax += Math.min(normalizedGrossIncome, CA_SDI_WAGE_BASE) * CA_SDI_RATE;
+    // Mental Health Services Tax (1% on taxable income over $1M)
+    const caTaxableIncome = Math.max(0, normalizedGrossIncome - CA_STANDARD_DEDUCTION_2026);
+    if (caTaxableIncome > 1000000) {
+      stateTax += (caTaxableIncome - 1000000) * 0.01;
     }
   } else if (state === 'VA') {
-    stateTax = calculateBracketTax(grossIncome, VA_BRACKETS_2026, VA_STANDARD_DEDUCTION_2026);
+    stateTax = calculateBracketTax(normalizedGrossIncome, VA_BRACKETS_2026, VA_STANDARD_DEDUCTION_2026);
   }
 
   const totalTax = federalTax + stateTax + socialSecurity + medicare;
-  const netIncome = grossIncome - totalTax;
-  const effectiveRate = totalTax / grossIncome;
+  const netIncome = Math.max(0, normalizedGrossIncome - totalTax);
+  const effectiveRate = normalizedGrossIncome > 0 ? totalTax / normalizedGrossIncome : 0;
 
   return {
-    grossIncome: Math.round(grossIncome),
+    grossIncome: Math.round(normalizedGrossIncome),
     federalTax: Math.round(federalTax),
     stateTax: Math.round(stateTax),
     socialSecurity: Math.round(socialSecurity),
@@ -138,7 +154,7 @@ export function calculateTaxBreakdown(grossIncome: number, state: 'CA' | 'VA'): 
  * Calculate net income after all taxes
  */
 export function calculateNetIncomeSync(grossIncome: number, state: string): number {
-  const stateCode = state === 'CA' ? 'CA' : 'VA';
+  const stateCode = normalizeState(state);
   const breakdown = calculateTaxBreakdown(grossIncome, stateCode);
   return breakdown.netIncome;
 }
